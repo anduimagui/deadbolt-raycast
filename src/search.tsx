@@ -211,6 +211,7 @@ export default function Command() {
               key={item.id}
               title={item.label}
               subtitle={item.extra}
+              keywords={[item.id]}
               icon={Icon.Key}
               actions={
                 <ActionPanel>
