@@ -13,6 +13,13 @@
   },
   "commands": [
     {
+      "name": "lock-deadbolt",
+      "title": "Lock Deadbolt",
+      "description": "Lock the Deadbolt store.",
+      "mode": "view",
+      "icon": "deadbolt.png"
+    },
+    {
       "name": "search",
       "title": "Search Passwords",
       "description": "Search items in your Deadbolt vault and copy fields.",

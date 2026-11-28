@@ -16,11 +16,15 @@ type ExtensionPreferences = {
 declare type Preferences = ExtensionPreferences
 
 declare namespace Preferences {
+  /** Preferences accessible in the `lock-deadbolt` command */
+  export type LockDeadbolt = ExtensionPreferences & {}
   /** Preferences accessible in the `search` command */
   export type Search = ExtensionPreferences & {}
 }
 
 declare namespace Arguments {
+  /** Arguments passed to the `lock-deadbolt` command */
+  export type LockDeadbolt = {}
   /** Arguments passed to the `search` command */
   export type Search = {}
 }
