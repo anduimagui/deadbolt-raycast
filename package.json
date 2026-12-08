@@ -9,6 +9,7 @@
     "dev": "ray dev",
     "build": "ray build",
     "lint": "ray lint",
+    "doctor": "bun scripts/doctor.ts",
     "smoke": "bun scripts/smoke.ts"
   },
   "commands": [

@@ -131,6 +131,32 @@ export function noteIds(bin: DeadboltBinary): Promise<Set<string>> {
 /** Keys that `show` prints as metadata, not copyable fields. */
 const META_KEYS = new Set(["type", "label", "id", "favorite", "tags"]);
 
+/** Values that are only mask characters reveal nothing and are not searchable. */
+const MASKED = /^[•*●\s]+$/;
+
+/** Searchable text of one item: the note body for notes, otherwise the
+ * non-secret field values printed by `show` (username, URL, …). Secrets
+ * stay out because Deadbolt masks them in `show`. */
+export async function metadataText(
+  bin: DeadboltBinary,
+  item: DeadboltItem,
+  isNote: boolean,
+): Promise<string> {
+  try {
+    if (isNote) return await get(bin, item.id);
+    const out = await show(bin, item.id);
+    return out
+      .split("\n")
+      .map((line) => {
+        const m = /^(\S+)\s{2,}(\S.*)$/.exec(line);
+        return m && !META_KEYS.has(m[1]) && !MASKED.test(m[2]) ? m[2] : "";
+      })
+      .join(" ");
+  } catch {
+    return "";
+  }
+}
+
 /** Field names of one item, read from `show` (secrets stay masked there). */
 export function fieldNames(bin: DeadboltBinary, id: string): Promise<string[]> {
   return show(bin, id).then((out) =>
@@ -178,6 +204,11 @@ export function code(bin: DeadboltBinary, id: string): Promise<string> {
 /** Fields of one item, secrets masked by Deadbolt itself. */
 export function show(bin: DeadboltBinary, id: string): Promise<string> {
   return run(bin, ["show", id]);
+}
+
+/** Delete an item (recoverable with `deadbolt restore`). */
+export function remove(bin: DeadboltBinary, id: string): Promise<void> {
+  return run(bin, ["rm", id]).then(() => undefined);
 }
 
 export function lock(bin: DeadboltBinary): Promise<void> {

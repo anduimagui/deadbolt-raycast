@@ -11,7 +11,12 @@ async function main() {
   console.log(`bin: ${bin}`);
 
   const items = await listItems(bin);
-  console.log(`ls: ${items.length} items; first 3: ${items.slice(0, 3).map((i) => i.label).join(", ")}`);
+  console.log(
+    `ls: ${items.length} items; first 3: ${items
+      .slice(0, 3)
+      .map((i) => i.label)
+      .join(", ")}`,
+  );
 
   const item = items[0];
   if (!item) {
@@ -27,19 +32,25 @@ async function main() {
     return;
   }
   console.log(`login: id=${login.id} label=${login.label}`);
-  console.log(`item: id=${item.id} label=${item.label}${item.extra ? ` extra=${item.extra}` : ""}`);
+  console.log(
+    `item: id=${item.id} label=${item.label}${item.extra ? ` extra=${item.extra}` : ""}`,
+  );
 
   const password = await get(bin, login.id);
   console.log(`get (default field): ok, value length ${password.length}`);
 
   const username = await get(bin, login.id, "username");
-  console.log(`get -f username: ${username ? `ok, length ${username.length}` : "empty"}`);
+  console.log(
+    `get -f username: ${username ? `ok, length ${username.length}` : "empty"}`,
+  );
 
   try {
     const otp = await code(bin, login.id);
     console.log(`code: ok, length ${otp.length}`);
   } catch (err) {
-    console.log(`code: expected failure (${err instanceof Error ? err.message : err})`);
+    console.log(
+      `code: expected failure (${err instanceof Error ? err.message : err})`,
+    );
   }
 
   const fields = await show(bin, login.id);
@@ -50,7 +61,9 @@ async function main() {
     console.log("get zzzzzz: unexpectedly succeeded");
   } catch (err) {
     if (err instanceof DeadboltError) {
-      console.log(`get zzzzzz: DeadboltError kind=${err.kind} exit=${err.exitCode}`);
+      console.log(
+        `get zzzzzz: DeadboltError kind=${err.kind} exit=${err.exitCode}`,
+      );
     } else {
       console.log(`get zzzzzz: unexpected error ${err}`);
     }
@@ -61,7 +74,9 @@ async function main() {
 
 main().catch((err) => {
   if (err instanceof DeadboltError && err.kind === "locked") {
-    console.log("store is locked; unlock deadbolt first, then run the smoke test again");
+    console.log(
+      "store is locked; unlock deadbolt first, then run the smoke test again",
+    );
     process.exit(2);
   }
   console.error(`smoke failed: ${err instanceof Error ? err.stack : err}`);

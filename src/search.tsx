@@ -12,7 +12,7 @@ import {
   useNavigation,
 } from "@raycast/api";
 import { useCachedPromise } from "@raycast/utils";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   DeadboltError,
   DeadboltItem,
@@ -22,11 +22,14 @@ import {
   listItems,
   lock,
   loginIds,
+  metadataText,
   noteIds,
   openApp,
+  remove,
   setFavorite,
 } from "./deadbolt";
 import { FieldsList, copySecret, toastError } from "./fields";
+import { matchSource } from "./match";
 
 /** Items plus the starred, login, and note ids, fetched together. Ids are
  * plain arrays because useCachedPromise caches data as JSON, and a Set does
@@ -63,6 +66,7 @@ function useBin(): string {
 }
 
 export default function Command() {
+  const [query, setQuery] = useState("");
   const bin = useBin();
   const { isLoading, data, error, revalidate } = useCachedPromise(
     loadVault,
@@ -75,6 +79,47 @@ export default function Command() {
   const logins = new Set(data?.loginIds ?? []);
   const notes = new Set(data?.noteIds ?? []);
   const { push } = useNavigation();
+
+  // Metadata text (note bodies, non-secret field values) loads in the
+  // background with limited concurrency so the item list appears at once;
+  // the vault has thousands of items and one CLI process per item.
+  const [metaText, setMetaText] = useState<Record<string, string>>({});
+  const metaRun = useRef(0);
+  useEffect(() => {
+    if (!data) return;
+    const token = ++metaRun.current;
+    const noteSet = new Set(data.noteIds);
+    const queue = [...data.items];
+    const results: Record<string, string> = {};
+    // Flush in batches: a setState per item means thousands of renders.
+    let dirty = 0;
+    const done = () => {
+      if (++dirty % 50 === 0 && metaRun.current === token) {
+        setMetaText({ ...results });
+      }
+    };
+    const worker = async () => {
+      while (queue.length > 0) {
+        const item = queue.shift()!;
+        try {
+          results[item.id] = await metadataText(
+            bin,
+            item,
+            noteSet.has(item.id),
+          );
+        } catch {
+          // Unreachable metadata stays unsearchable.
+        }
+        done();
+      }
+      // Final flush for the tail of each worker's batch.
+      if (metaRun.current === token) setMetaText({ ...results });
+    };
+    void Promise.all(Array.from({ length: 8 }, worker));
+    return () => {
+      metaRun.current++;
+    };
+  }, [data, bin]);
 
   useEffect(() => {
     if (error) void toastError(error);
@@ -94,17 +139,30 @@ export default function Command() {
   }, [locked, bin]);
 
   return (
-    <List isLoading={isLoading} searchBarPlaceholder="Search items…">
+    <List
+      isLoading={isLoading}
+      searchBarPlaceholder="Search items…"
+      filtering={false}
+      onSearchTextChange={setQuery}
+    >
       <List.EmptyView
         title={
           locked
             ? "Deadbolt is locked"
-            : data?.items.length
-              ? undefined
-              : "No items found"
+            : isLoading && !data
+              ? "Loading items…"
+              : data?.items.length
+                ? undefined
+                : "No items found"
         }
         description={
-          locked ? "Opening Deadbolt so you can unlock it…" : undefined
+          locked
+            ? "Opening Deadbolt so you can unlock it…"
+            : !data?.items.length && isLoading
+              ? undefined
+              : query
+                ? `No items match “${query}”`
+                : undefined
         }
         icon={Icon.Lock}
         actions={
@@ -132,13 +190,18 @@ export default function Command() {
       {(() => {
         // Hide every item while the store is locked.
         if (locked) return null;
-        const starred = (data?.items ?? []).filter((item) =>
-          favorites.has(item.id),
+        const starred = (data?.items ?? []).filter(
+          (item) =>
+            favorites.has(item.id) &&
+            matchSource(item, metaText[item.id] ?? "", query) !== null,
         );
         const unstarred = (data?.items ?? []).filter(
-          (item) => !favorites.has(item.id),
+          (item) =>
+            !favorites.has(item.id) &&
+            matchSource(item, metaText[item.id] ?? "", query) !== null,
         );
         const renderItem = (item: DeadboltItem) => {
+          const matchedIn = matchSource(item, metaText[item.id] ?? "", query);
           const isNote = notes.has(item.id);
           const isLogin = logins.has(item.id);
           const primary = isNote ? "note" : isLogin ? "password" : "value";
@@ -146,7 +209,11 @@ export default function Command() {
             <List.Item
               key={item.id}
               title={item.label}
-              subtitle={item.extra}
+              subtitle={
+                matchedIn === "details"
+                  ? `${item.extra ?? ""} (matched in details)`.trim()
+                  : item.extra
+              }
               keywords={[item.id]}
               icon={Icon.Key}
               actions={
@@ -241,6 +308,21 @@ export default function Command() {
                               ? `Starred ${item.label}`
                               : `Unstarred ${item.label}`,
                           );
+                          await revalidate();
+                        } catch (err) {
+                          await toastError(err);
+                        }
+                      }}
+                    />
+                    <Action
+                      title="Delete Item"
+                      icon={Icon.Trash}
+                      style={Action.Style.Destructive}
+                      shortcut={{ modifiers: ["ctrl"], key: "x" }}
+                      onAction={async () => {
+                        try {
+                          await remove(bin, item.id);
+                          await showHUD(`Deleted ${item.label}`);
                           await revalidate();
                         } catch (err) {
                           await toastError(err);
